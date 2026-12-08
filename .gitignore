@@ -1,0 +1,17 @@
+# ROS 2 build files
+/build/
+/install/
+/log/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# VS Code
+.vscode/
+
+# Temporary files
+*.swp
+*.bak
+.env
