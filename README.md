@@ -15,6 +15,12 @@
    ./scripts/mapping.sh /dev/ttyUSB0 X Y Z ROLL PITCH YAW
    ```
 
+   すべて0の場合は
+   
+   ```bash
+   ./scripts/mapping.sh /dev/ttyUSB0 0 0 0 0 0 0
+   ```
+
 4. RViz2が開き、地図と赤い測距点が見えたら、地図が更新されている。保存操作をする前からマッピングは始まっている。
 
 ### 取り付け値の入れ方
