@@ -3,7 +3,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
-    AndSubstitution, EqualsSubstitution, LaunchConfiguration, NotSubstitution,
+    AndSubstitution, EqualsSubstitution, IfElseSubstitution, LaunchConfiguration, NotSubstitution,
     PathJoinSubstitution,
 )
 from launch_ros.actions import Node
@@ -14,10 +14,12 @@ from launch_ros.substitutions import FindPackageShare
 def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
     odometry_source = LaunchConfiguration('odometry_source')
+    start_driver = AndSubstitution(LaunchConfiguration('start_lidar'), NotSubstitution(use_sim_time))
+    mask_rear = LaunchConfiguration('mask_rear')
     return LaunchDescription([
         DeclareLaunchArgument(
             'start_lidar', default_value='true', choices=['true', 'false'],
-            description='Start the RPLIDAR A1 driver or use an external /scan publisher.',
+            description='Start the RPLIDAR A1 driver or use an external scan publisher.',
         ),
         DeclareLaunchArgument(
             'use_sim_time', default_value='false', choices=['true', 'false'],
@@ -31,6 +33,10 @@ def generate_launch_description():
             'use_rviz', default_value='false', choices=['true', 'false'],
             description='Show the live occupancy grid and laser scan in RViz2.',
         ),
+        DeclareLaunchArgument(
+            'mask_rear', default_value=start_driver, choices=['true', 'false'],
+            description='Mask the rear 120 degrees in /scan_raw and publish /scan.',
+        ),
         DeclareLaunchArgument('serial_port', default_value='/dev/ttyUSB0'),
         DeclareLaunchArgument(
             'slam_params_file',
@@ -39,13 +45,12 @@ def generate_launch_description():
             ]),
         ),
         Node(
-            condition=IfCondition(AndSubstitution(
-                LaunchConfiguration('start_lidar'), NotSubstitution(use_sim_time),
-            )),
+            condition=IfCondition(start_driver),
             package='sllidar_ros2',
             executable='sllidar_node',
             name='sllidar_node',
             output='screen',
+            remappings=[('scan', IfElseSubstitution(mask_rear, '/scan_raw', '/scan'))],
             parameters=[{
                 'channel_type': 'serial',
                 'serial_port': ParameterValue(
@@ -56,6 +61,13 @@ def generate_launch_description():
                 'inverted': False,
                 'angle_compensate': True,
             }],
+        ),
+        Node(
+            condition=IfCondition(mask_rear),
+            package='toilet_robot_mapping',
+            executable='rear_scan_filter.py',
+            output='screen',
+            parameters=[{'use_sim_time': ParameterValue(use_sim_time, value_type=bool)}],
         ),
         Node(
             condition=IfCondition(EqualsSubstitution(odometry_source, 'rf2o')),
