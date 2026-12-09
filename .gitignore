@@ -19,6 +19,7 @@ __pycache__/
 # Local development records and captured maps
 /DEVELOPMENT_PROGRESS.md
 /rplidar_map_*/
+/mapping_sessions/
 
 # Third-party source checkouts described in README
 /src/sllidar_ros2/

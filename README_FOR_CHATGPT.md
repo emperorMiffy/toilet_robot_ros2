@@ -49,7 +49,7 @@ TF、RPLIDARドライバ、RF2O、SLAM Toolbox、RViz2がまとめて起動す�
 
 - **Enter** でその時点の地図をYAMLとPGMに保存する。保存後もマッピングは続く。
 - **`q` → Enter** で終了する。
-- ログと地図は起動ごとに表示される `log/mapping_session_*/` に入る。地図は `maps/` に保存操作ごとに分かれる。共有時は起動フォルダごとZIPにする。
+- ログと地図は起動ごとに `mapping_sessions/日時_識別子/` に入る。日時は実行端末の時刻、識別子は同じ秒の起動を区別するためのもの。地図は `maps/map_01/`、`maps/map_02/` の順に保存され、各フォルダに `save.log` を残す。共有時は起動フォルダごとZIPにする。
 
 ## ROS 2のファイル構成
 
@@ -92,7 +92,7 @@ RF2Oの `/odom_rf2o` はLiDARからの推定値。上流実装では `twist.twis
 
 ## JetsonでGitHubから更新する
 
-Gitで追跡するのはソース、設定、スクリプト、README。 `build/`、`install/`、`log/`、保存地図、ローカル進捗記録は除外する。x86-64 PCとARM64 Jetsonでソースは共通で、実行環境は各機器でビルドする。すでにJetsonで動作する依存は、アプリ側の更新ごとに再ビルドする必要はない。
+Gitで追跡するのはソース、設定、スクリプト、README。 `build/`、`install/`、`log/`、`mapping_sessions/`、ローカル進捗記録は除外する。x86-64 PCとARM64 Jetsonでソースは共通で、実行環境は各機器でビルドする。すでにJetsonで動作する依存は、アプリ側の更新ごとに再ビルドする必要はない。
 
 Jetsonに `develop` のGitクローンがある場合は、マッピングを停止し、そのワークスペースで以下を実行する。外部依存の別ワークスペースを使う場合は、Jazzyのセットアップ後、ビルド前にその環境を読み込む。SCPで展開しただけのフォルダを使っている場合は、最初に `develop` を別フォルダへクローンし、既存のJetson用依存を読み込んでビルドする。
 
@@ -113,7 +113,7 @@ colcon build --packages-select toilet_robot_mapping
 | 保存できない | `/map` が生成されているかと、該当する `maps/map_*/save.log` |
 | Jetsonの画面がない | `MAPPING_USE_RVIZ=false` で起動し、地図の保存は同じ端末で行う |
 
-相談時は該当する `log/mapping_session_*/` をフォルダごと共有すると、起動・TF・ROS 2のログと地図を照合できる。YAMLとPGMからは地図の寸法や解像度を確認できる。後方除外の実動作を確認するには、同じ時点の `/scan_raw` と `/scan` の表示またはデータも添える。
+相談時は該当する `mapping_sessions/` 内の日時付きフォルダ をフォルダごと共有すると、起動・TF・ROS 2のログと地図を照合できる。YAMLとPGMからは地図の寸法や解像度を確認できる。後方除外の実動作を確認するには、同じ時点の `/scan_raw` と `/scan` の表示またはデータも添える。
 
 ## 解説・調査で確認するコード
 

@@ -12,7 +12,7 @@ usage() {
 ポートから始めると、取り付けTF、RF2O、マッピング、RViz2を1端末で起動します。
 stationary はLiDARを固定して行う切り分け用です。
 Enterで地図を保存し、qを入力してEnterで終了します。
-ログと地図は起動ごとに log/mapping_session_* にまとまります。
+ログと地図は起動ごとに mapping_sessions/ の日時付きフォルダにまとまります。
 座標はm、角度はradです。画面がない場合は MAPPING_USE_RVIZ=false を指定できます。
 
 start はRF2OとRViz2を起動します。Jetsonのデスクトップ端末で実行し、
@@ -88,7 +88,12 @@ require_packages() {
 save_map() (
   set -o pipefail
   local map_dir
-  map_dir=$(mktemp -d "${1:-"$workspace/rplidar_map_XXXXXX"}") || return
+  if [[ $# -gt 0 ]]; then
+    map_dir=$1
+    mkdir -- "$map_dir" || return
+  else
+    map_dir=$(mktemp -d "$workspace/rplidar_map_XXXXXX") || return
+  fi
   printf '地図の保存先 %s\n' "$map_dir"
   ros2 run nav2_map_server map_saver_cli -t /map -f "$map_dir/map" --fmt pgm \
     --ros-args -p map_subscribe_transient_local:=true -p save_map_timeout:=10.0 \
@@ -109,8 +114,9 @@ require_packages toilet_robot_mapping sllidar_ros2 slam_toolbox nav2_map_server 
 if [[ "$use_rviz" == true ]]; then require_packages rviz2; fi
 if [[ "$2" == rf2o ]]; then require_packages rf2o_laser_odometry; fi
 
-mkdir -p "$workspace/log"
-session_dir=$(mktemp -d "$workspace/log/mapping_session_XXXXXX")
+mkdir -p "$workspace/mapping_sessions"
+session_timestamp=$(date '+%Y-%m-%d_%H-%M-%S')
+session_dir=$(mktemp -d "$workspace/mapping_sessions/${session_timestamp}_XXXXXX")
 export ROS_LOG_DIR="$session_dir/ros"
 mkdir -p "$ROS_LOG_DIR" "$session_dir/maps"
 printf '今回のログと地図の保存先 %s\n' "$session_dir"
@@ -180,6 +186,7 @@ mapping_pid=$!
 pids+=("$mapping_pid")
 
 printf 'Enterで地図保存、qを入力してEnterで終了します。\n'
+map_number=0
 while true; do
   if ! kill -0 "$mapping_pid" 2>/dev/null; then
     printf 'マッピングが終了しました。 %s/mapping.log\n' "$session_dir" >&2
@@ -188,7 +195,12 @@ while true; do
   fi
   if IFS= read -r -t 1 action; then
     case "$action" in
-      '') save_map "$session_dir/maps/map_XXXXXX" || printf '保存に失敗しました。地図の配信を確認して再試行してください。\n' >&2 ;;
+      '')
+        ((++map_number))
+        printf -v map_dir '%s/maps/map_%02d' "$session_dir" "$map_number"
+        save_map "$map_dir" ||
+          printf '保存に失敗しました。地図の配信を確認して再試行してください。\n' >&2
+        ;;
       q|Q) break ;;
       *) printf 'Enterで保存、qを入力してEnterで終了します。\n' ;;
     esac
