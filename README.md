@@ -95,7 +95,7 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard
 
 - Ubuntu 24.04.4 LTS（x86-64）、ROS 2 Jazzy（ROS Base 0.11.0、SLAM Toolbox 2.8.5、Nav2 Map Server 1.3.14）でパッケージのビルドと起動引数の表示を確認した。
 - 専用ROSドメインでドライバを無効化し、静的TFと合成した5.0 m × 3.6 mの矩形のLaserScanを入力した。100 × 72セル、0.05 m/セルの地図を生成し、YAMLとPGMを保存した。YAMLの解像度と画像参照、PGMヘッダを確認した。保存CLIの初回試行は既定の2秒でタイムアウトし、上記のQoS・待機時間を明示した試行は成功した。
-- PCでのRPLIDAR実測、移動時のオドメトリを使った地図生成、Jetsonでのビルドは未実施。今回のPCでは `sllidar_ros2` の導入とRPLIDARの接続が確認できなかった。
+- PCでのRPLIDAR実測、実機を移動させた地図生成、Jetsonでのビルドは未実施。今回のPCでは `sllidar_ros2` の導入とRPLIDARの接続が確認できなかった。
 - PCでの実機確認後、JetsonのJetPack、Jetson Linux、Ubuntuバージョン、CPUアーキテクチャ、ROS 2 Jazzyおよび依存の提供状況を確認する。対応環境がそろったJetsonのワークスペースへ `src/toilet_robot_mapping` を移し、上記の `colcon build` をJetson本体で実行する。USBデバイス名、TF、実測スキャン、地図生成・保存をJetson上で再確認する。
 
 ### エンコーダーなしでラジコン走行しながら地図を作る
@@ -114,7 +114,7 @@ ros2 launch toilet_robot_mapping mapping.launch.py \
 
 4. 停止中に `/scan`、`/odom_rf2o`、`odom → base_link`、`/map` が出ることを確認する。低速のRC走行で前後・左右・旋回を個別に試し、`ros2 run tf2_ros tf2_echo odom base_link` の並進・向きが動きに追従するか、RViz2上で壁が二重化せず地図が更新されるかを確認する。停止後は上の地図保存手順を使う。
 
-`odometry_source` の既定値 `external` は、Gazeboや他のオドメトリからTFを受け取る場合に使う。RF2Oは `odometry_source:=rf2o` の場合にのみ必要。JazzyでのRF2O統合試験とJetsonでの実機試験は未実施。
+`odometry_source` の既定値 `external` は、Gazeboや他のオドメトリからTFを受け取る場合に使う。RF2Oは `odometry_source:=rf2o` の場合にのみ必要。JazzyでのRF2O統合試験は下記に記録した。Jetsonでの実機試験は未実施。
 
 #### シェルスクリプトで起動・保存
 
@@ -133,3 +133,93 @@ ros2 launch toilet_robot_mapping mapping.launch.py \
 保存先は実行時に表示される。試験ごとにワークスペース直下に新しい `rplidar_map_*` ディレクトリを作る。
 
 Jetsonへ移すときはパッケージと一緒に `scripts/mapping.sh` も持っていく。スクリプトはワークスペース直下の `install/local_setup.bash` を参照するため、ワークスペース内の `scripts/` に置く。起動時にポートを読み書きできないと表示された場合は、`ls -l /dev/serial/by-id/` でRPLIDARのパスとアクセス権を確認する。パッケージが見つからないと表示された場合は、該当する依存を導入済みの環境を読み込む。保存後はマッピングを起動した端末で `Ctrl+C` を押して終了する。
+
+### RF2OとSLAM ToolboxのGazebo統合試験（2026-12-09）
+
+既定のTurtleBot3モデルでは、RF2Oが前進と後退を逆符号で推定した。試験用モデルでLiDARの角度範囲を −3.14～+3.14 rad にそろえると前後の符号が一致し、旋回角の差は約0.008 radだった。この条件でRViz2の重畳表示と、111 × 103セル（0.05 m/セル）のYAML・PGM保存を確認した。横移動とJetson・RPLIDAR実機での動作は未検証。
+
+`develop` の `fc3cbc0` を基準に、自宅PCの Ubuntu 24.04.4 LTS（x86-64）で実施した。ROS Base 0.11.0（Jazzy）、Gazebo Sim 8.15.0（Harmonic）、ros_gz 1.0.25、SLAM Toolbox 2.8.5、RViz2 14.1.24、Nav2 Map Server 1.3.14、TurtleBot3デモ 1.0.1、rosbag2 0.26.11。RF2Oは [MAPIRlabの `ros2` ブランチ](https://github.com/MAPIRlab/rf2o_laser_odometry/tree/b38c68e46387b98845ecbfeb6660292f967a00d3) の `b38c68e46387b98845ecbfeb6660292f967a00d3`。既存のCMake 3.28.3、GCC 13.2.0、Boost 1.83、Eigen 3.4.0、eigen3_cmake_module 0.3.1とJazzyの依存を使用した。RF2Oのソース修正やシステムパッケージの追加は行わず、既存のビルドと分けてコンパイルした。
+
+```bash
+source /opt/ros/jazzy/setup.bash
+mkdir -p log/rf2o_integration
+git clone --branch ros2 https://github.com/MAPIRlab/rf2o_laser_odometry.git \
+  log/rf2o_integration/rf2o_laser_odometry
+git -C log/rf2o_integration/rf2o_laser_odometry checkout b38c68e46387b98845ecbfeb6660292f967a00d3
+colcon --log-base log/rf2o_integration/colcon build \
+  --base-paths log/rf2o_integration/rf2o_laser_odometry src \
+  --build-base log/rf2o_integration/build --install-base log/rf2o_integration/install \
+  --packages-select rf2o_laser_odometry toilet_robot_mapping \
+  --parallel-workers 1 --cmake-args -DCMAKE_BUILD_TYPE=Release
+source log/rf2o_integration/install/local_setup.bash
+```
+
+記録端末では `ROS_DOMAIN_ID=106`、`GZ_PARTITION=toilet_rf2o_record`、`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` を設定した。同じ環境の別端末でGazeboとレコーダーを起動した。
+
+```bash
+ros2 launch nav2_bringup tb3_simulation_launch.py headless:=True use_rviz:=False \
+  autostart:=false use_composition:=False
+ros2 bag record -o log/rf2o_integration/run_LapaAZ/input /scan /clock /tf_static /odom
+```
+
+TurtleBot3 Waffleの初期配置はデモ既定の x = −2.00 m、y = −0.50 m、ヨー角 0 rad。停止3秒、前進0.12 m/sを4秒、後退−0.12 m/sを4秒、反時計回り0.30 rad/sを5秒、停止3秒を目標に、試験用Pythonから `/cmd_vel`（`Twist`）を繰り返し送信した。動作区間はGazeboの `/odom` メッセージ時刻で記録した。バッグはMCAP形式で、`/scan` 111件、`/odom` 616件、`/clock` 7391件、`/tf_static` 1件。動的な `/tf` は収録していない。
+
+再生側では、各端末でビルドした環境を読み込み、`ROS_DOMAIN_ID=107`、`GZ_PARTITION=toilet_rf2o_replay`、`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` を設定した。次のコマンドを別端末で順に実行する。URDFから `base_link → base_scan` が配信されることを確認してからマッピングを起動し、起動後にバッグを再生する。取り付けTFはURDFから供給し、記録した `/tf_static` は再生対象から外した。
+
+```bash
+ros2 run robot_state_publisher robot_state_publisher --ros-args \
+  -p robot_description:="$(cat /opt/ros/jazzy/share/nav2_minimal_tb3_sim/urdf/turtlebot3_waffle.urdf)" \
+  -p use_sim_time:=true -r /tf:=/mount_test_tf
+ros2 launch toilet_robot_mapping mapping.launch.py \
+  start_lidar:=false use_sim_time:=true odometry_source:=rf2o use_rviz:=true
+ros2 bag play log/rf2o_integration/run_LapaAZ/input --topics /scan /clock /odom --rate 0.75
+```
+
+RF2Oは `/scan` を購読し、10 Hzの処理ループで `/odom_rf2o` と `odom → base_link` を出力する。比較用の `/odom` は記録時のGazebo姿勢であり、SLAMへのTFには使っていない。保存は、マッピングを起動したまま次を実行した。
+
+```bash
+ros2 run nav2_map_server map_saver_cli -t /map \
+  -f log/rf2o_integration/replay_riKOfR/map --fmt pgm \
+  --ros-args -p map_subscribe_transient_local:=true -p save_map_timeout:=10.0
+```
+
+#### 既定のGazeboモデルでの結果
+
+比較では各区間の始点・終点のシミュレーション時刻へ両系列の姿勢を線形補間し、ヨー角は連続化した。各系列の区間始点を原点とし、その時点の車体姿勢に対する変位を比較した。GazeboとRF2Oの絶対座標原点の差は比較に含めていない。
+
+| 動作 | 実測したシミュレーション時刻 [s] | Gazebo Δx [m] | RF2O Δx [m] | Gazebo Δyaw [rad] | RF2O Δyaw [rad] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 停止 | 3.060–6.084 | 0.000 | −0.004 | 0.000 | +0.000 |
+| 前進 | 6.084–10.116 | +0.476 | −0.466 | 0.000 | +0.002 |
+| 後退 | 10.116–14.148 | −0.455 | +0.451 | 0.000 | −0.005 |
+| 左旋回 | 14.148–19.152 | −0.007 | −0.095 | +1.478 | +1.497 |
+
+`/odom_rf2o` を109件受信し、いずれも有限値だった。動的な `/tf` の配信元はRF2OとSLAM Toolboxで、受信した変換は `odom → base_link` と `map → odom` だった。地図は14件受信し、占有データの更新、RViz2でのMapとLaserScanの重畳、113 × 113セル（0.05 m/セル）のYAML・PGM保存を確認した。**前後方向の推定は逆符号で不合格**。旋回区間ではRF2OにΔy = +0.124 mの並進も見られた。地図が保存できたことと推定精度の合格は別に扱う。
+
+既定モデルのLiDARはビーム角を0～6.28 radで出力する。一方、RF2Oはスキャンの角度幅を取得し、配列の先頭を `−視野角/2` として座標を計算している。試験用のモデルのコピーで `min_angle` を −3.14 rad、`max_angle` を +3.14 radに変更し、同じ操作で再記録した。元のGazeboモデルとRF2Oのソースは変更していない。再試験ではGazebo起動に `robot_sdf:=$PWD/log/rf2o_integration/waffle_centered_scan.sdf.xacro` を追加し、再生側にはドメイン108を使用した。
+
+コピーモデルは以下で作成できる。360ビーム、5 Hz、取り付け位置、ノイズ設定はデモと同じ。
+
+```bash
+sed -e 's|<min_angle>0.000000</min_angle>|<min_angle>-3.140000</min_angle>|' \
+    -e 's|<max_angle>6.280000</max_angle>|<max_angle>3.140000</max_angle>|' \
+    /opt/ros/jazzy/share/nav2_minimal_tb3_sim/urdf/gz_waffle.sdf.xacro \
+    > log/rf2o_integration/waffle_centered_scan.sdf.xacro
+```
+
+試験途中では、取り付けTF用ノードも動的TFのPublisherを登録するため、登録数だけを検査した試験コードが失敗した。送信元をPython購読コールバックの `publisher_gid` で特定する試行では、この環境のメッセージ情報にそのキーがなく `KeyError` になった。最終試験では取り付けTF用ノードの `/tf` を `/mount_test_tf` にリマップし、実際の変換と配信元を確認した。再生中の `Waiting for laser_scans....` は、10 HzのRF2Oループに対し、5 Hzのスキャンを0.75倍速で流すため新着スキャンがない周期に発生した。RViz2は `Stereo is NOT SUPPORTED` を表示したが、通常の2D表示を確認できた。
+
+#### 角度範囲をそろえた再試験の結果
+
+| 動作 | 実測したシミュレーション時刻 [s] | Gazebo Δx [m] | RF2O Δx [m] | Gazebo Δyaw [rad] | RF2O Δyaw [rad] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 停止 | 3.204–6.228 | 0.000 | +0.006 | 0.000 | −0.000 |
+| 前進 | 6.228–10.260 | +0.476 | +0.470 | 0.000 | −0.001 |
+| 後退 | 10.260–14.292 | −0.455 | −0.447 | 0.000 | +0.003 |
+| 左旋回 | 14.292–19.296 | −0.007 | −0.024 | +1.478 | +1.486 |
+
+前進・後退の変位差は約6 mm・8 mm、旋回角差は約0.008 rad。停止中の平面変位は約7 mmだった。RF2Oの有限な推定値を111件、比較用Gazeboオドメトリを620件、地図を15件受信した。動的な `/tf` の配信元と変換は既定モデル試験と同じ2ノード・2変換だった。RViz2画面で更新後の地図とスキャンの重畳を確認し、111 × 103セル、0.05 m/セルの地図を保存した。保存コマンドの出力先を `log/rf2o_integration/centered_RHIDpN/map` に変更して実行した。
+
+RF2Oの `twist.twist.linear.y` がソースで `0.0` に固定されていること、および両試験で受信した全RF2Oメッセージでゼロだったことを確認した。TurtleBot3は横移動を行えないため、横移動に対する姿勢推定は未検証。実機のRPLIDARでは、車体の前方がスキャンの角度0に対応することと、角度範囲がRF2Oの想定に合うことを確認してから走行試験を行う。Jetsonと実機には接続していない。
+
+ローカルの `log/rf2o_integration/` に試験用Python（`trial.py`）、既定モデルのバッグ（`run_LapaAZ/input`）、再生時のCSV・比較結果・地図・RViz2画像（`replay_riKOfR/`）、角度範囲を変更した試験のバッグ・結果一式（`centered_RHIDpN/`）を保存した。
