@@ -6,7 +6,7 @@
 2. 端末で、マッピング用のフォルダに移動する。以前と同じフォルダを使う場合の例は以下。
 
    ```bash
-   cd ~/toilet_robot_mapping-5c24a83
+   cd ~/toilet_robot_ros2
    ```
 
 3. 次のコマンドの `/dev/ttyUSB0` をRPLIDARのポートに合わせ、末尾6項目を実測値に置き換えてから、端末で実行する。
