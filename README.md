@@ -97,3 +97,39 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard
 - 専用ROSドメインでドライバを無効化し、静的TFと合成した5.0 m × 3.6 mの矩形のLaserScanを入力した。100 × 72セル、0.05 m/セルの地図を生成し、YAMLとPGMを保存した。YAMLの解像度と画像参照、PGMヘッダを確認した。保存CLIの初回試行は既定の2秒でタイムアウトし、上記のQoS・待機時間を明示した試行は成功した。
 - PCでのRPLIDAR実測、移動時のオドメトリを使った地図生成、Jetsonでのビルドは未実施。今回のPCでは `sllidar_ros2` の導入とRPLIDARの接続が確認できなかった。
 - PCでの実機確認後、JetsonのJetPack、Jetson Linux、Ubuntuバージョン、CPUアーキテクチャ、ROS 2 Jazzyおよび依存の提供状況を確認する。対応環境がそろったJetsonのワークスペースへ `src/toilet_robot_mapping` を移し、上記の `colcon build` をJetson本体で実行する。USBデバイス名、TF、実測スキャン、地図生成・保存をJetson上で再確認する。
+
+### エンコーダーなしでラジコン走行しながら地図を作る
+
+Jetson上でRF2Oに `/scan` を入力すると、連続したLiDARスキャンから平面移動を推定し、`/odom_rf2o` と動的TF `odom → base_link` を配信する。SLAM Toolboxが同じ `/scan` とTFを使い、`map → odom` と `/map` を配信する。ESP32は既存のRC操作を担当する。この構成が使うオドメトリはLiDARによる推定値。RF2Oの `/odom_rf2o` に含まれる横方向速度は上流実装ではゼロ固定のため、全方向の実測速度として使用しない。
+
+1. JetsonのJazzy環境に、Slamtecの `sllidar_ros2` に加えて [MAPIRlab RF2OのROS 2版](https://github.com/MAPIRlab/rf2o_laser_odometry/tree/ros2) を用意する。導入後は `ros2 pkg executables rf2o_laser_odometry` で `rf2o_laser_odometry_node` を確認し、採用したコミットIDを記録する。画面表示には `rviz2` も必要。
+2. RPLIDARとESP32のUSBデバイスを識別する。センサの実測した取り付けTF `base_link → laser` を先に配信し、`ros2 run tf2_ros tf2_echo base_link laser` が変換を表示することを確認する。RF2Oは最初のスキャンでこのTFを参照する。停止試験用の静的な `odom → base_link` は終了し、他のオドメトリ配信元との重複を防ぐ。
+3. 確認したRPLIDARのパスを指定して起動する。Jetsonに画面があり、グラフィカルセッションから起動する場合は `use_rviz:=true` を付ける。
+
+```bash
+ros2 launch toilet_robot_mapping mapping.launch.py \
+  odometry_source:=rf2o serial_port:=/dev/serial/by-id/RPLIDAR_DEVICE \
+  use_rviz:=true
+```
+
+4. 停止中に `/scan`、`/odom_rf2o`、`odom → base_link`、`/map` が出ることを確認する。低速のRC走行で前後・左右・旋回を個別に試し、`ros2 run tf2_ros tf2_echo odom base_link` の並進・向きが動きに追従するか、RViz2上で壁が二重化せず地図が更新されるかを確認する。停止後は上の地図保存手順を使う。
+
+`odometry_source` の既定値 `external` は、Gazeboや他のオドメトリからTFを受け取る場合に使う。RF2Oは `odometry_source:=rf2o` の場合にのみ必要。JazzyでのRF2O統合試験とJetsonでの実機試験は未実施。
+
+#### シェルスクリプトで起動・保存
+
+初回ビルドと依存の導入、実測した `base_link → laser` のTF配信を済ませてから、Jetsonのデスクトップ端末で次を実行する。RPLIDARのパスは実際の値に置き換える。依存を別ワークスペースに導入した場合は、先にその環境を読み込む。
+
+```bash
+./scripts/mapping.sh start /dev/serial/by-id/RPLIDAR_DEVICE
+```
+
+マッピング中に、同じROSドメインの別端末から保存する。
+
+```bash
+./scripts/mapping.sh save
+```
+
+保存先は実行時に表示される。試験ごとにワークスペース直下に新しい `rplidar_map_*` ディレクトリを作る。
+
+Jetsonへ移すときはパッケージと一緒に `scripts/mapping.sh` も持っていく。スクリプトはワークスペース直下の `install/local_setup.bash` を参照するため、ワークスペース内の `scripts/` に置く。起動時にポートを読み書きできないと表示された場合は、`ls -l /dev/serial/by-id/` でRPLIDARのパスとアクセス権を確認する。パッケージが見つからないと表示された場合は、該当する依存を導入済みの環境を読み込む。保存後はマッピングを起動した端末で `Ctrl+C` を押して終了する。
